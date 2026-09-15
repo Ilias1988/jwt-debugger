@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { Shield, ChevronDown, ChevronUp, Check, X, AlertTriangle } from 'lucide-react';
 import useSecretStrength from '../../hooks/useSecretStrength';
 
-const SecretStrengthMeter = ({ secret }) => {
+const SecretStrengthMeter = ({ secret, algorithm }) => {
   const [showDetails, setShowDetails] = useState(false);
-  const strength = useSecretStrength(secret);
+  const strength = useSecretStrength(secret, algorithm);
 
   const getBarColor = () => {
     switch (strength.level) {
@@ -92,7 +92,7 @@ const SecretStrengthMeter = ({ secret }) => {
           </div>
           <div className="mt-3 pt-2 border-t border-dark-600">
             <p className="text-xs text-gray-500">
-              💡 For HS256, use a secret key of at least 32 characters for optimal security.
+              Prefer a randomly generated key with at least the byte length required by {algorithm}.
             </p>
           </div>
         </div>

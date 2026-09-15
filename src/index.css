@@ -2,123 +2,62 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Typography settings for Windows ClearType */
-html {
+:root {
+  color-scheme: dark;
+  font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
+* { box-sizing: border-box; }
+
 body {
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-weight: 500;
-  font-size: 15px;
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 15% -10%, rgba(34, 211, 238, 0.08), transparent 28rem),
+    radial-gradient(circle at 90% 0%, rgba(217, 70, 239, 0.06), transparent 30rem),
+    #020617;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Custom scrollbar for dark theme */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
+button, input, textarea, select { font: inherit; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
 
-::-webkit-scrollbar-track {
-  background: #21262d;
-  border-radius: 4px;
-}
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: #020617; }
+::-webkit-scrollbar-thumb { border: 2px solid #020617; border-radius: 999px; background: #334155; }
 
-::-webkit-scrollbar-thumb {
-  background: #484f58;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #6e7681;
-}
-
-/* Token colors */
-.token-header {
-  color: #fb015b;
-}
-
-.token-payload {
-  color: #d63aff;
-}
-
-.token-signature {
-  color: #00f2e6;
-}
-
-/* JSON Editor styling */
-.json-editor {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.json-key {
-  color: #79c0ff;
-}
-
-.json-string {
-  color: #a5d6ff;
-}
-
-.json-number {
-  color: #56d364;
-}
-
-.json-boolean {
-  color: #ff7b72;
-}
-
-/* Textarea styling */
-textarea {
-  resize: none;
-}
-
-textarea:focus {
-  outline: none;
-}
-
-/* Smooth transitions */
-.transition-colors {
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-}
-
-/* Pulse animation for validation status */
-@keyframes pulse-green {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4);
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-slate-800 bg-slate-900/70 shadow-xl shadow-black/10 backdrop-blur;
   }
-  50% {
-    box-shadow: 0 0 0 8px rgba(34, 197, 94, 0);
+
+  .panel-heading {
+    @apply flex min-h-[66px] items-center justify-between gap-3 border-b border-slate-800 px-4 py-3;
   }
-}
 
-@keyframes pulse-red {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+  .button-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-cyan-300/30 bg-cyan-300 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-200 focus:outline-none focus:ring-2 focus:ring-cyan-300/40;
   }
-  50% {
-    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+
+  .button-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-500/40;
   }
-}
 
-.pulse-valid {
-  animation: pulse-green 2s infinite;
-}
+  .icon-button {
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-slate-400 transition hover:border-slate-700 hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-slate-500/40;
+  }
 
-.pulse-invalid {
-  animation: pulse-red 2s infinite;
-}
+  .field-label {
+    @apply mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400;
+  }
 
-/* Strength meter */
-.strength-weak {
-  background: linear-gradient(90deg, #ef4444 0%, #ef4444 33%, #374151 33%);
-}
+  .field-input {
+    @apply w-full rounded-lg border border-slate-700 bg-slate-950/70 px-3 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10;
+  }
 
-.strength-medium {
-  background: linear-gradient(90deg, #f59e0b 0%, #f59e0b 66%, #374151 66%);
-}
-
-.strength-strong {
-  background: linear-gradient(90deg, #22c55e 0%, #22c55e 100%);
+  .status-chip {
+    @apply inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider;
+  }
 }

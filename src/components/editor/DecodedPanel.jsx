@@ -1,116 +1,50 @@
-import React, { useState, useEffect } from 'react';
-import { Code2, FileJson, AlertCircle } from 'lucide-react';
+import { AlertCircle, Braces, FileJson } from 'lucide-react';
 import DateDisplay from '../features/DateDisplay';
 
-const JsonEditor = ({ value, onChange, label, color, icon: Icon }) => {
-  const [text, setText] = useState('');
-  const [error, setError] = useState(null);
+const JsonEditor = ({ text, onChange, label, tone, icon: Icon, error }) => (
+  <div className="flex min-h-0 flex-1 flex-col">
+    <div className={`flex items-center justify-between border-b border-slate-800 px-4 py-2.5 ${tone}`}>
+      <div className="flex items-center gap-2">
+        <Icon className="h-4 w-4" />
+        <span className="font-mono text-xs font-semibold tracking-widest">{label}</span>
+      </div>
+      {error && <span className="flex items-center gap-1 text-xs text-red-300"><AlertCircle className="h-3.5 w-3.5" />Invalid JSON</span>}
+    </div>
+    <textarea
+      value={text}
+      onChange={(event) => onChange(event.target.value)}
+      className={`min-h-[180px] flex-1 resize-none bg-slate-950/40 p-4 font-mono text-sm leading-6 text-slate-200 outline-none focus:ring-2 focus:ring-inset ${error ? 'ring-1 ring-inset ring-red-500/60' : 'focus:ring-cyan-500/30'}`}
+      spellCheck="false"
+      aria-label={`${label} JSON editor`}
+      aria-invalid={Boolean(error)}
+    />
+    {error && <p className="border-t border-red-500/20 bg-red-500/5 px-4 py-2 text-xs text-red-300">{error}</p>}
+  </div>
+);
 
-  // Update text when value changes externally
-  useEffect(() => {
-    try {
-      setText(JSON.stringify(value, null, 2));
-      setError(null);
-    } catch {
-      // Keep current text if serialization fails
-    }
-  }, [value]);
-
-  const handleChange = (newText) => {
-    setText(newText);
-    try {
-      const parsed = JSON.parse(newText);
-      setError(null);
-      onChange(parsed);
-    } catch (e) {
-      setError('Invalid JSON');
-    }
-  };
-
-  // Find timestamp fields in the value
-  const timestampFields = ['exp', 'iat', 'nbf', 'auth_time'];
-  const timestamps = {};
-  if (value && typeof value === 'object') {
-    timestampFields.forEach(field => {
-      if (typeof value[field] === 'number') {
-        timestamps[field] = value[field];
-      }
-    });
-  }
+const DecodedPanel = ({ headerText, payloadText, payload, headerError, payloadError, onHeaderChange, onPayloadChange }) => {
+  const timestamps = ['exp', 'iat', 'nbf', 'auth_time']
+    .filter((field) => typeof payload?.[field] === 'number')
+    .map((field) => [field, payload[field]]);
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Section Header */}
-      <div className={`flex items-center justify-between px-4 py-2 border-b border-dark-600 ${color}`}>
-        <div className="flex items-center gap-2">
-          <Icon className="w-4 h-4" />
-          <span className="text-sm font-medium">{label}</span>
+    <section className="panel flex h-full flex-col" aria-labelledby="decoded-title">
+      <div className="panel-heading">
+        <div>
+          <h2 id="decoded-title" className="text-sm font-semibold text-white">Decoded claims</h2>
+          <p className="mt-1 text-xs text-slate-500">Changes stay as a draft until you explicitly sign</p>
         </div>
-        {error && (
-          <div className="flex items-center gap-1 text-red-400">
-            <AlertCircle className="w-3.5 h-3.5" />
-            <span className="text-xs">{error}</span>
-          </div>
-        )}
       </div>
-
-      {/* JSON Editor */}
-      <div className="flex-1 relative">
-        <textarea
-          value={text}
-          onChange={(e) => handleChange(e.target.value)}
-          className={`w-full h-full p-4 bg-transparent text-gray-200 font-mono text-sm resize-none focus:outline-none border-l-2 ${
-            error ? 'border-red-500' : color.includes('pink') ? 'border-jwt-pink' : 'border-jwt-purple'
-          }`}
-          spellCheck="false"
-        />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <JsonEditor text={headerText} onChange={onHeaderChange} label="HEADER" tone="bg-pink-500/5 text-pink-400" icon={Braces} error={headerError} />
+        <JsonEditor text={payloadText} onChange={onPayloadChange} label="PAYLOAD" tone="bg-fuchsia-500/5 text-fuchsia-400" icon={FileJson} error={payloadError} />
       </div>
-
-      {/* Timestamp Displays */}
-      {Object.keys(timestamps).length > 0 && (
-        <div className="px-4 py-2 bg-dark-800/50 border-t border-dark-600 space-y-1">
-          {Object.entries(timestamps).map(([field, value]) => (
-            <DateDisplay key={field} fieldName={field} timestamp={value} />
-          ))}
+      {timestamps.length > 0 && (
+        <div className="grid gap-2 border-t border-slate-800 bg-slate-950/50 p-3 sm:grid-cols-2">
+          {timestamps.map(([field, value]) => <DateDisplay key={field} fieldName={field} timestamp={value} />)}
         </div>
       )}
-    </div>
-  );
-};
-
-const DecodedPanel = ({ header, payload, onHeaderChange, onPayloadChange }) => {
-  return (
-    <div className="flex flex-col h-full">
-      {/* Panel Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-dark-600 bg-dark-800">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-white">Decoded Token</h2>
-          <span className="text-xs text-gray-500">Edit JSON to re-encode</span>
-        </div>
-      </div>
-
-      {/* Header Section */}
-      <div className="flex-1 min-h-0 border-b border-dark-600">
-        <JsonEditor
-          value={header}
-          onChange={onHeaderChange}
-          label="HEADER"
-          color="text-jwt-pink bg-jwt-pink/5"
-          icon={Code2}
-        />
-      </div>
-
-      {/* Payload Section */}
-      <div className="flex-[2] min-h-0">
-        <JsonEditor
-          value={payload}
-          onChange={onPayloadChange}
-          label="PAYLOAD"
-          color="text-jwt-purple bg-jwt-purple/5"
-          icon={FileJson}
-        />
-      </div>
-    </div>
+    </section>
   );
 };
 

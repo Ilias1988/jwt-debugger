@@ -1,244 +1,202 @@
-// JWT utility functions using jose library
 import * as jose from 'jose';
 
-/**
- * Supported algorithms
- */
 export const ALGORITHMS = {
-  HS256: { name: 'HS256', type: 'symmetric', description: 'HMAC using SHA-256' },
-  HS384: { name: 'HS384', type: 'symmetric', description: 'HMAC using SHA-384' },
-  HS512: { name: 'HS512', type: 'symmetric', description: 'HMAC using SHA-512' },
-  RS256: { name: 'RS256', type: 'asymmetric', description: 'RSA using SHA-256' },
-  RS384: { name: 'RS384', type: 'asymmetric', description: 'RSA using SHA-384' },
-  RS512: { name: 'RS512', type: 'asymmetric', description: 'RSA using SHA-512' },
-  ES256: { name: 'ES256', type: 'asymmetric', description: 'ECDSA using P-256 and SHA-256' },
-  ES384: { name: 'ES384', type: 'asymmetric', description: 'ECDSA using P-384 and SHA-384' },
-  ES512: { name: 'ES512', type: 'asymmetric', description: 'ECDSA using P-521 and SHA-512' },
+  none: { name: 'none', type: 'unsigned', description: 'Unsigned token (unsafe outside labs)' },
+  HS256: { name: 'HS256', type: 'symmetric', description: 'HMAC using SHA-256', minimumKeyBytes: 32 },
+  HS384: { name: 'HS384', type: 'symmetric', description: 'HMAC using SHA-384', minimumKeyBytes: 48 },
+  HS512: { name: 'HS512', type: 'symmetric', description: 'HMAC using SHA-512', minimumKeyBytes: 64 },
+  RS256: { name: 'RS256', type: 'asymmetric', description: 'RSA PKCS#1 v1.5 using SHA-256' },
+  RS384: { name: 'RS384', type: 'asymmetric', description: 'RSA PKCS#1 v1.5 using SHA-384' },
+  RS512: { name: 'RS512', type: 'asymmetric', description: 'RSA PKCS#1 v1.5 using SHA-512' },
   PS256: { name: 'PS256', type: 'asymmetric', description: 'RSA-PSS using SHA-256' },
   PS384: { name: 'PS384', type: 'asymmetric', description: 'RSA-PSS using SHA-384' },
   PS512: { name: 'PS512', type: 'asymmetric', description: 'RSA-PSS using SHA-512' },
+  ES256: { name: 'ES256', type: 'asymmetric', description: 'ECDSA using P-256 and SHA-256' },
+  ES384: { name: 'ES384', type: 'asymmetric', description: 'ECDSA using P-384 and SHA-384' },
+  ES512: { name: 'ES512', type: 'asymmetric', description: 'ECDSA using P-521 and SHA-512' },
 };
 
-/**
- * Base64URL encode
- */
-export const base64UrlEncode = (str) => {
-  try {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(str);
-    return jose.base64url.encode(data);
-  } catch {
-    return null;
-  }
+const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export const VERIFICATION_KEY_MODES = {
+  pem: { name: 'PEM public key', description: 'SPKI encoded public key' },
+  jwk: { name: 'JWK / JWKS JSON', description: 'Local public JSON Web Key material' },
+  remote: { name: 'JWKS URL', description: 'Fetch a trusted remote key set on demand' },
 };
 
-/**
- * Base64URL decode
- */
-export const base64UrlDecode = (str) => {
-  try {
-    const data = jose.base64url.decode(str);
-    const decoder = new TextDecoder();
-    return decoder.decode(data);
-  } catch {
-    return null;
-  }
+export const normalizeToken = (value = '') => {
+  const trimmed = String(value).trim().replace(/^Bearer\s+/i, '');
+  return trimmed.replace(/\s+/g, '');
 };
 
-/**
- * Decode a JWT token without verification
- * @param {string} token - The JWT token string
- * @returns {object} { header, payload, signature, isValid }
- */
-export const decodeToken = (token) => {
-  if (!token || typeof token !== 'string') {
-    return { header: null, payload: null, signature: null, error: 'No token provided' };
-  }
+export const base64UrlEncode = (value) => {
+  const data = new TextEncoder().encode(String(value));
+  return jose.base64url.encode(data);
+};
+
+export const base64UrlDecode = (value) => {
+  if (!value || !BASE64URL_PATTERN.test(value)) throw new Error('Segment is not valid base64url');
+  const data = jose.base64url.decode(value);
+  return new TextDecoder('utf-8', { fatal: true }).decode(data);
+};
+
+export const decodeToken = (input) => {
+  const token = normalizeToken(input);
+  if (!token) return { token: '', header: null, payload: null, signature: '', error: 'Paste a JWT to begin' };
 
   const parts = token.split('.');
   if (parts.length !== 3) {
-    return { header: null, payload: null, signature: null, error: 'Invalid token format' };
+    return { token, header: null, payload: null, signature: '', error: 'A compact JWT must contain exactly three segments' };
   }
 
   try {
-    const headerJson = base64UrlDecode(parts[0]);
-    const payloadJson = base64UrlDecode(parts[1]);
-    
-    if (!headerJson || !payloadJson) {
-      return { header: null, payload: null, signature: null, error: 'Invalid base64 encoding' };
-    }
-
-    const header = JSON.parse(headerJson);
-    const payload = JSON.parse(payloadJson);
-    const signature = parts[2];
-
-    return { header, payload, signature, error: null };
-  } catch (e) {
-    return { header: null, payload: null, signature: null, error: `Parse error: ${e.message}` };
+    const header = JSON.parse(base64UrlDecode(parts[0]));
+    const payload = JSON.parse(base64UrlDecode(parts[1]));
+    if (!isRecord(header)) throw new Error('Protected header must be a JSON object');
+    if (!isRecord(payload)) throw new Error('Payload must be a JSON object');
+    if (typeof header.alg !== 'string' || !header.alg) throw new Error('Protected header is missing "alg"');
+    return { token, header, payload, signature: parts[2], parts, error: null };
+  } catch (error) {
+    return { token, header: null, payload: null, signature: parts[2] || '', error: error.message };
   }
 };
 
-/**
- * Encode a JWT token with HS256
- * @param {object} header - JWT header
- * @param {object} payload - JWT payload
- * @param {string} secret - Secret key for signing
- * @returns {Promise<string>} The encoded JWT token
- */
-export const encodeTokenHS = async (header, payload, secret) => {
-  try {
-    const alg = header.alg || 'HS256';
-    const encoder = new TextEncoder();
-    const secretKey = encoder.encode(secret);
-    
-    const jwt = await new jose.SignJWT(payload)
-      .setProtectedHeader({ ...header, alg })
-      .sign(secretKey);
-    
-    return { token: jwt, error: null };
-  } catch (e) {
-    return { token: null, error: `Encoding error: ${e.message}` };
-  }
-};
-
-/**
- * Encode a JWT token with RS256 or other asymmetric algorithms
- * @param {object} header - JWT header
- * @param {object} payload - JWT payload
- * @param {string} privateKeyPem - Private key in PEM format
- * @returns {Promise<string>} The encoded JWT token
- */
-export const encodeTokenRS = async (header, payload, privateKeyPem) => {
-  try {
-    const alg = header.alg || 'RS256';
-    const privateKey = await jose.importPKCS8(privateKeyPem, alg);
-    
-    const jwt = await new jose.SignJWT(payload)
-      .setProtectedHeader({ ...header, alg })
-      .sign(privateKey);
-    
-    return { token: jwt, error: null };
-  } catch (e) {
-    return { token: null, error: `Encoding error: ${e.message}` };
-  }
-};
-
-/**
- * Verify a JWT token with HS256
- * @param {string} token - The JWT token
- * @param {string} secret - Secret key
- * @returns {Promise<object>} Verification result
- */
-export const verifyTokenHS = async (token, secret) => {
-  try {
-    if (!token || !secret) {
-      return { isValid: false, error: 'Token and secret are required' };
-    }
-
-    const encoder = new TextEncoder();
-    const secretKey = encoder.encode(secret);
-    
-    const { payload, protectedHeader } = await jose.jwtVerify(token, secretKey, {
-      algorithms: ['HS256', 'HS384', 'HS512']
-    });
-    
-    return { isValid: true, payload, header: protectedHeader, error: null };
-  } catch (e) {
-    return { isValid: false, error: e.message };
-  }
-};
-
-/**
- * Verify a JWT token with RS256 or other asymmetric algorithms
- * @param {string} token - The JWT token
- * @param {string} publicKeyPem - Public key in PEM format
- * @returns {Promise<object>} Verification result
- */
-export const verifyTokenRS = async (token, publicKeyPem) => {
-  try {
-    if (!token || !publicKeyPem) {
-      return { isValid: false, error: 'Token and public key are required' };
-    }
-
-    // Try to detect the algorithm from the token header
-    const { header } = decodeToken(token);
-    const alg = header?.alg || 'RS256';
-    
-    const publicKey = await jose.importSPKI(publicKeyPem, alg);
-    
-    const { payload, protectedHeader } = await jose.jwtVerify(token, publicKey, {
-      algorithms: ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512', 'PS256', 'PS384', 'PS512']
-    });
-    
-    return { isValid: true, payload, header: protectedHeader, error: null };
-  } catch (e) {
-    return { isValid: false, error: e.message };
-  }
-};
-
-/**
- * Create an unsigned token (for display purposes when no secret is provided)
- * @param {object} header - JWT header
- * @param {object} payload - JWT payload
- * @returns {string} Unsigned JWT token with empty signature
- */
 export const createUnsignedToken = (header, payload) => {
+  if (!isRecord(header) || !isRecord(payload)) throw new Error('Header and payload must be JSON objects');
+  return `${base64UrlEncode(JSON.stringify(header))}.${base64UrlEncode(JSON.stringify(payload))}.`;
+};
+
+const assertSupportedAlgorithm = (alg) => {
+  const algorithm = ALGORITHMS[alg];
+  if (!algorithm) throw new Error(`Unsupported algorithm: ${alg || '(missing)'}`);
+  return algorithm;
+};
+
+export const signToken = async ({ header, payload, secret = '', privateKey = '' }) => {
   try {
-    const headerEncoded = base64UrlEncode(JSON.stringify(header));
-    const payloadEncoded = base64UrlEncode(JSON.stringify(payload));
-    return `${headerEncoded}.${payloadEncoded}.`;
-  } catch {
-    return null;
+    if (!isRecord(header) || !isRecord(payload)) throw new Error('Header and payload must be JSON objects');
+    const alg = header.alg;
+    const algorithm = assertSupportedAlgorithm(alg);
+    if (algorithm.type === 'unsigned') {
+      return { token: createUnsignedToken({ ...header, alg: 'none' }, payload), error: null };
+    }
+
+    let key;
+    if (algorithm.type === 'symmetric') {
+      if (!secret) throw new Error('A secret key is required for HMAC signing');
+      key = new TextEncoder().encode(secret);
+    } else {
+      if (!privateKey.trim()) throw new Error('A PKCS#8 private key is required for signing');
+      key = await jose.importPKCS8(privateKey.trim(), alg);
+    }
+
+    const token = await new jose.SignJWT(payload).setProtectedHeader({ ...header, alg }).sign(key);
+    return { token, error: null };
+  } catch (error) {
+    return { token: null, error: error.message };
   }
 };
 
-/**
- * Get the color-coded parts of a JWT for display
- * @param {string} token - The JWT token
- * @returns {object} { header, payload, signature } - Each part as a string
- */
+const parseJwkSet = (value) => {
+  if (!value.trim()) throw new Error('Paste a public JWK or JWKS document');
+  const parsed = JSON.parse(value);
+  const keys = Array.isArray(parsed?.keys) ? parsed.keys : parsed?.kty ? [parsed] : null;
+  if (!keys?.length || !keys.every(isRecord)) throw new Error('Expected a public JWK object or a JWKS object with a non-empty keys array');
+  if (keys.some((key) => key.kty === 'oct')) throw new Error('Symmetric oct keys belong in the HMAC secret field');
+
+  const publicKeys = keys.map((key) => {
+    const { d, p, q, dp, dq, qi, oth, ...publicKey } = key;
+    return publicKey;
+  });
+  return { keys: publicKeys };
+};
+
+export const validateJwksUrl = (value) => {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('Enter a valid JWKS URL');
+  }
+  const localHttp = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !localHttp) throw new Error('JWKS URLs must use HTTPS (HTTP is allowed only for localhost labs)');
+  if (url.username || url.password) throw new Error('JWKS URLs must not contain credentials');
+  if (url.hash) throw new Error('Remove the URL fragment from the JWKS address');
+  return url;
+};
+
+export const verifyTokenSignature = async ({
+  token,
+  secret = '',
+  publicKey = '',
+  verificationKeyMode = 'pem',
+  jwkText = '',
+  jwksUrl = '',
+}) => {
+  const decoded = decodeToken(token);
+  if (decoded.error) return { status: 'malformed', isValid: false, error: decoded.error };
+
+  try {
+    const alg = decoded.header.alg;
+    const algorithm = assertSupportedAlgorithm(alg);
+    if (algorithm.type === 'unsigned') {
+      return { status: 'unsigned', isValid: null, error: 'This token has no cryptographic signature' };
+    }
+    if (!decoded.signature) {
+      return { status: 'unsigned', isValid: null, error: 'The signature segment is empty' };
+    }
+
+    let key;
+    let keySource = algorithm.type === 'symmetric' ? 'shared-secret' : verificationKeyMode;
+    if (algorithm.type === 'symmetric') {
+      if (!secret) return { status: 'missing-key', isValid: null, error: 'Enter the shared secret to verify this signature' };
+      key = new TextEncoder().encode(secret);
+    } else if (verificationKeyMode === 'pem') {
+      if (!publicKey.trim()) return { status: 'missing-key', isValid: null, error: 'Enter the public key to verify this signature' };
+      key = await jose.importSPKI(publicKey.trim(), alg);
+    } else if (verificationKeyMode === 'jwk') {
+      key = jose.createLocalJWKSet(parseJwkSet(jwkText));
+    } else if (verificationKeyMode === 'remote') {
+      key = jose.createRemoteJWKSet(validateJwksUrl(jwksUrl), {
+        timeoutDuration: 5000,
+        cooldownDuration: 30000,
+        cacheMaxAge: 600000,
+      });
+    } else {
+      throw new Error(`Unknown verification key mode: ${verificationKeyMode}`);
+    }
+
+    const result = await jose.compactVerify(decoded.token, key, { algorithms: [alg] });
+    return { status: 'valid', isValid: true, header: result.protectedHeader, keySource, error: null };
+  } catch (error) {
+    return { status: 'invalid', isValid: false, error: error.message };
+  }
+};
+
 export const getTokenParts = (token) => {
-  if (!token) return { header: '', payload: '', signature: '' };
-  
-  const parts = token.split('.');
-  return {
-    header: parts[0] || '',
-    payload: parts[1] || '',
-    signature: parts[2] || ''
-  };
+  const [header = '', payload = '', signature = ''] = normalizeToken(token).split('.');
+  return { header, payload, signature };
 };
 
-/**
- * Check if algorithm is symmetric (uses shared secret)
- * @param {string} alg - Algorithm name
- * @returns {boolean}
- */
-export const isSymmetricAlgorithm = (alg) => {
-  return ['HS256', 'HS384', 'HS512'].includes(alg);
-};
+export const isSymmetricAlgorithm = (alg) => ALGORITHMS[alg]?.type === 'symmetric';
+export const isAsymmetricAlgorithm = (alg) => ALGORITHMS[alg]?.type === 'asymmetric';
 
-/**
- * Check if algorithm is asymmetric (uses public/private key pair)
- * @param {string} alg - Algorithm name
- * @returns {boolean}
- */
-export const isAsymmetricAlgorithm = (alg) => {
-  return ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512', 'PS256', 'PS384', 'PS512'].includes(alg);
-};
-
-/**
- * Generate a sample RSA key pair (for demo purposes)
- * Note: In production, keys should be generated securely
- */
 export const generateKeyPair = async (alg = 'RS256') => {
   try {
-    const { publicKey, privateKey } = await jose.generateKeyPair(alg);
-    
-    const publicKeyPem = await jose.exportSPKI(publicKey);
-    const privateKeyPem = await jose.exportPKCS8(privateKey);
-    
-    return { publicKey: publicKeyPem, privateKey: privateKeyPem, error: null };
-  } catch (e) {
-    return { publicKey: null, privateKey: null, error: e.message };
+    if (!isAsymmetricAlgorithm(alg)) throw new Error('Select an asymmetric algorithm first');
+    const { publicKey, privateKey } = await jose.generateKeyPair(alg, { extractable: true });
+    const kid = `lab-${alg.toLowerCase()}-key`;
+    const publicJwk = { ...(await jose.exportJWK(publicKey)), alg, kid, use: 'sig', key_ops: ['verify'] };
+    const privateJwk = { ...(await jose.exportJWK(privateKey)), alg, kid, use: 'sig', key_ops: ['sign'] };
+    return {
+      publicKey: await jose.exportSPKI(publicKey),
+      privateKey: await jose.exportPKCS8(privateKey),
+      publicJwk,
+      privateJwk,
+      error: null,
+    };
+  } catch (error) {
+    return { publicKey: null, privateKey: null, error: error.message };
   }
 };

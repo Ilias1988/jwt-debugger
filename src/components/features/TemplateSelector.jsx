@@ -34,7 +34,8 @@ const TemplateSelector = ({ onSelect }) => {
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-2 text-sm text-gray-300 hover:text-white bg-dark-700 hover:bg-dark-600 rounded-lg transition-colors border border-dark-600"
+        className="button-secondary"
+        aria-expanded={isOpen}
       >
         <FileCode className="w-4 h-4" />
         <span className="hidden sm:inline">Templates</span>
@@ -42,7 +43,7 @@ const TemplateSelector = ({ onSelect }) => {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-64 bg-dark-700 border border-dark-600 rounded-lg shadow-xl z-50 overflow-hidden">
+        <div className="absolute left-0 z-[100] mt-2 w-72 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl sm:left-auto sm:right-0">
           <div className="px-3 py-2 border-b border-dark-600">
             <p className="text-xs text-gray-400 uppercase tracking-wider">Payload Templates</p>
           </div>
@@ -51,8 +52,8 @@ const TemplateSelector = ({ onSelect }) => {
               <button
                 key={template.key}
                 onClick={() => handleSelect(template.key)}
-                className={`w-full text-left px-3 py-2.5 hover:bg-dark-600 transition-colors flex items-center justify-between group ${
-                  selectedTemplate === template.key ? 'bg-dark-600' : ''
+                className={`group flex w-full items-center justify-between px-3 py-2.5 text-left transition-colors hover:bg-slate-800 ${
+                  selectedTemplate === template.key ? 'bg-slate-800' : ''
                 }`}
               >
                 <div>

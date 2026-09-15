@@ -1,253 +1,269 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
+  createUnsignedToken,
   decodeToken,
-  encodeTokenHS,
-  encodeTokenRS,
-  verifyTokenHS,
-  verifyTokenRS,
   isSymmetricAlgorithm,
-  createUnsignedToken
+  normalizeToken,
+  signToken,
+  verifyTokenSignature,
 } from '../utils/jwtUtils';
+import { analyzeToken } from '../utils/jwtAnalysis';
+import { validateClaimPolicy } from '../utils/jwtPolicy';
 
-const DEFAULT_HEADER = { alg: 'HS256', typ: 'JWT' };
-const DEFAULT_PAYLOAD = {
-  sub: '1234567890',
-  name: 'John Doe',
-  iat: Math.floor(Date.now() / 1000),
-  exp: Math.floor(Date.now() / 1000) + 3600
+export const DEFAULT_HEADER = { alg: 'HS256', typ: 'JWT' };
+export const DEFAULT_SECRET = 'your-256-bit-secret';
+export const SAMPLE_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+export const DEFAULT_POLICY = {
+  issuer: '',
+  audience: '',
+  subject: '',
+  requiredClaims: 'exp',
+  clockTolerance: '60',
+  maxTokenAge: '',
 };
-const DEFAULT_SECRET = 'your-256-bit-secret';
 
-// Sample JWT for initial display
-const SAMPLE_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+const pretty = (value) => JSON.stringify(value, null, 2);
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const parseEditor = (text, label) => {
+  try {
+    const value = JSON.parse(text);
+    if (!isRecord(value)) return { value: null, error: `${label} must be a JSON object` };
+    return { value, error: null };
+  } catch (error) {
+    return { value: null, error: `${label}: ${error.message}` };
+  }
+};
+
+const verificationIdle = { status: 'idle', isValid: null, error: null };
 
 export const useJwt = () => {
-  // Core state
-  const [encodedToken, setEncodedToken] = useState('');
-  const [header, setHeader] = useState(DEFAULT_HEADER);
-  const [payload, setPayload] = useState(DEFAULT_PAYLOAD);
-  const [secret, setSecret] = useState(DEFAULT_SECRET);
-  const [publicKey, setPublicKey] = useState('');
-  const [privateKey, setPrivateKey] = useState('');
-  
-  // Validation state
-  const [isValid, setIsValid] = useState(null);
-  const [verificationError, setVerificationError] = useState(null);
+  const initial = useMemo(() => decodeToken(SAMPLE_TOKEN), []);
+  const [encodedToken, setEncodedTokenState] = useState(initial.token);
+  const [header, setHeaderState] = useState(initial.header);
+  const [payload, setPayloadState] = useState(initial.payload);
+  const [headerText, setHeaderText] = useState(pretty(initial.header));
+  const [payloadText, setPayloadText] = useState(pretty(initial.payload));
+  const [headerError, setHeaderError] = useState(null);
+  const [payloadError, setPayloadError] = useState(null);
   const [parseError, setParseError] = useState(null);
-  
-  // Flags to prevent infinite loops
-  const isEncodingRef = useRef(false);
-  const isDecodingRef = useRef(false);
+  const [secret, setSecretState] = useState(DEFAULT_SECRET);
+  const [publicKey, setPublicKeyState] = useState('');
+  const [privateKey, setPrivateKey] = useState('');
+  const [verificationKeyMode, setVerificationKeyModeState] = useState('pem');
+  const [jwkText, setJwkTextState] = useState('');
+  const [jwksUrl, setJwksUrlState] = useState('');
+  const [claimPolicy, setClaimPolicy] = useState(DEFAULT_POLICY);
+  const [verification, setVerification] = useState(verificationIdle);
+  const [isDirty, setIsDirty] = useState(false);
+  const [isSigning, setIsSigning] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
 
-  // Algorithm helper
-  const algorithm = header?.alg || 'HS256';
+  const decodedToken = useMemo(() => decodeToken(encodedToken), [encodedToken]);
+  const algorithm = header?.alg || decodedToken.header?.alg || 'unknown';
+  const tokenAlgorithm = decodedToken.header?.alg || 'unknown';
   const isSymmetric = isSymmetricAlgorithm(algorithm);
+  const findings = useMemo(() => analyzeToken({
+    header: decodedToken.header,
+    payload: decodedToken.payload,
+    signature: decodedToken.signature,
+    secret,
+  }), [decodedToken, secret]);
+  const policyValidation = useMemo(() => validateClaimPolicy({
+    payload: decodedToken.payload,
+    policy: claimPolicy,
+  }), [decodedToken.payload, claimPolicy]);
 
-  // Decode token when encoded token changes
-  const handleTokenChange = useCallback((newToken) => {
-    if (isEncodingRef.current) return;
-    
-    isDecodingRef.current = true;
-    setEncodedToken(newToken);
-    
-    const decoded = decodeToken(newToken);
-    
-    if (decoded.error) {
-      setParseError(decoded.error);
-      setIsValid(null);
-    } else {
-      setParseError(null);
-      setHeader(decoded.header);
-      setPayload(decoded.payload);
-    }
-    
-    // Reset validation when token changes
-    setIsValid(null);
-    setVerificationError(null);
-    
-    setTimeout(() => {
-      isDecodingRef.current = false;
-    }, 0);
-  }, []);
+  const setEncodedToken = useCallback((rawToken) => {
+    const decoded = decodeToken(rawToken);
+    setEncodedTokenState(decoded.token || normalizeToken(rawToken));
+    setVerification(decoded.error
+      ? { status: 'malformed', isValid: false, error: decoded.error }
+      : verificationIdle);
+    setParseError(decoded.error);
+    setIsDirty(false);
 
-  // Encode token when header/payload changes
-  const encodeCurrentToken = useCallback(async () => {
-    if (isDecodingRef.current) return;
-    
-    isEncodingRef.current = true;
-    
-    try {
-      let result;
-      
-      if (isSymmetric) {
-        if (secret) {
-          result = await encodeTokenHS(header, payload, secret);
-        } else {
-          // Create unsigned token for display
-          const unsigned = createUnsignedToken(header, payload);
-          result = { token: unsigned, error: null };
-        }
-      } else {
-        if (privateKey) {
-          result = await encodeTokenRS(header, payload, privateKey);
-        } else {
-          // Create unsigned token for display
-          const unsigned = createUnsignedToken(header, payload);
-          result = { token: unsigned, error: null };
-        }
-      }
-      
-      if (result.token) {
-        setEncodedToken(result.token);
-        setParseError(null);
-      } else if (result.error) {
-        setParseError(result.error);
-      }
-    } catch (e) {
-      setParseError(e.message);
-    }
-    
-    setTimeout(() => {
-      isEncodingRef.current = false;
-    }, 0);
-  }, [header, payload, secret, privateKey, isSymmetric]);
-
-  // Verify signature
-  const verifySignature = useCallback(async () => {
-    if (!encodedToken) {
-      setIsValid(null);
-      setVerificationError(null);
-      return;
-    }
-
-    try {
-      let result;
-      
-      if (isSymmetric) {
-        result = await verifyTokenHS(encodedToken, secret);
-      } else {
-        result = await verifyTokenRS(encodedToken, publicKey);
-      }
-      
-      setIsValid(result.isValid);
-      setVerificationError(result.isValid ? null : result.error);
-    } catch (e) {
-      setIsValid(false);
-      setVerificationError(e.message);
-    }
-  }, [encodedToken, secret, publicKey, isSymmetric]);
-
-  // Update header
-  const updateHeader = useCallback((newHeader) => {
-    if (typeof newHeader === 'string') {
-      try {
-        const parsed = JSON.parse(newHeader);
-        setHeader(parsed);
-      } catch {
-        // Invalid JSON, don't update
-      }
-    } else {
-      setHeader(newHeader);
+    if (!decoded.error) {
+      setHeaderState(decoded.header);
+      setPayloadState(decoded.payload);
+      setHeaderText(pretty(decoded.header));
+      setPayloadText(pretty(decoded.payload));
+      setHeaderError(null);
+      setPayloadError(null);
     }
   }, []);
 
-  // Update payload
-  const updatePayload = useCallback((newPayload) => {
-    if (typeof newPayload === 'string') {
-      try {
-        const parsed = JSON.parse(newPayload);
-        setPayload(parsed);
-      } catch {
-        // Invalid JSON, don't update
-      }
-    } else {
-      setPayload(newPayload);
-    }
+  const updateHeaderText = useCallback((text) => {
+    setHeaderText(text);
+    const parsed = parseEditor(text, 'Header');
+    setHeaderError(parsed.error);
+    setIsDirty(true);
+    setVerification(verificationIdle);
+    if (parsed.value) setHeaderState(parsed.value);
   }, []);
 
-  // Update algorithm
-  const updateAlgorithm = useCallback((newAlg) => {
-    setHeader(prev => ({ ...prev, alg: newAlg }));
-    setIsValid(null);
-    setVerificationError(null);
+  const updatePayloadText = useCallback((text) => {
+    setPayloadText(text);
+    const parsed = parseEditor(text, 'Payload');
+    setPayloadError(parsed.error);
+    setIsDirty(true);
+    setVerification(verificationIdle);
+    if (parsed.value) setPayloadState(parsed.value);
   }, []);
 
-  // Apply template
-  const applyTemplate = useCallback((template) => {
-    if (template?.header) {
-      setHeader(template.header);
-    }
-    if (template?.payload) {
-      setPayload(template.payload);
-    }
-    setIsValid(null);
-    setVerificationError(null);
+  const updateAlgorithm = useCallback((alg) => {
+    const nextHeader = { ...(header || {}), alg };
+    setHeaderState(nextHeader);
+    setHeaderText(pretty(nextHeader));
+    setHeaderError(null);
+    setIsDirty(true);
+    setVerification(verificationIdle);
+  }, [header]);
+
+  const updateSecret = useCallback((value) => {
+    setSecretState(value);
+    setVerification(verificationIdle);
   }, []);
 
-  // Reset to defaults
-  const reset = useCallback(() => {
-    setHeader(DEFAULT_HEADER);
-    setPayload({
-      ...DEFAULT_PAYLOAD,
-      iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + 3600
-    });
-    setSecret(DEFAULT_SECRET);
-    setPublicKey('');
-    setPrivateKey('');
-    setIsValid(null);
-    setVerificationError(null);
+  const updatePublicKey = useCallback((value) => {
+    setPublicKeyState(value);
+    setVerification(verificationIdle);
+  }, []);
+
+  const updateVerificationKeyMode = useCallback((value) => {
+    setVerificationKeyModeState(value);
+    setVerification(verificationIdle);
+  }, []);
+
+  const updateJwkText = useCallback((value) => {
+    setJwkTextState(value);
+    setVerification(verificationIdle);
+  }, []);
+
+  const updateJwksUrl = useCallback((value) => {
+    setJwksUrlState(value);
+    setVerification(verificationIdle);
+  }, []);
+
+  const updateClaimPolicy = useCallback((field, value) => {
+    setClaimPolicy((current) => ({ ...current, [field]: value }));
+  }, []);
+
+  const signDraft = useCallback(async () => {
+    if (headerError || payloadError || !header || !payload) {
+      setParseError('Fix the JSON editor errors before signing');
+      return false;
+    }
+
+    setIsSigning(true);
+    const result = await signToken({ header, payload, secret, privateKey });
+    setIsSigning(false);
+    if (result.error) {
+      setParseError(`Signing failed: ${result.error}`);
+      return false;
+    }
+
+    setEncodedTokenState(result.token);
     setParseError(null);
+    setIsDirty(false);
+    setVerification(header.alg === 'none'
+      ? { status: 'unsigned', isValid: null, error: 'This token has no cryptographic signature' }
+      : { status: 'valid', isValid: true, error: null });
+    return true;
+  }, [header, payload, secret, privateKey, headerError, payloadError]);
+
+  const verifySignature = useCallback(async () => {
+    setIsVerifying(true);
+    const result = await verifyTokenSignature({
+      token: encodedToken,
+      secret,
+      publicKey,
+      verificationKeyMode,
+      jwkText,
+      jwksUrl,
+    });
+    setVerification(result);
+    setIsVerifying(false);
+    return result;
+  }, [encodedToken, secret, publicKey, verificationKeyMode, jwkText, jwksUrl]);
+
+  const applyTemplate = useCallback((template) => {
+    if (!template?.header || !template?.payload) return;
+    const token = createUnsignedToken(template.header, template.payload);
+    setHeaderState(template.header);
+    setPayloadState(template.payload);
+    setHeaderText(pretty(template.header));
+    setPayloadText(pretty(template.payload));
+    setHeaderError(null);
+    setPayloadError(null);
+    setEncodedTokenState(token);
+    setParseError(null);
+    setVerification({ status: 'unsigned', isValid: null, error: 'Template loaded as an unsigned draft' });
+    setIsDirty(false);
   }, []);
 
-  // Initialize with sample token
-  useEffect(() => {
-    handleTokenChange(SAMPLE_TOKEN);
+  const reset = useCallback(() => {
+    const decoded = decodeToken(SAMPLE_TOKEN);
+    setEncodedTokenState(decoded.token);
+    setHeaderState(decoded.header);
+    setPayloadState(decoded.payload);
+    setHeaderText(pretty(decoded.header));
+    setPayloadText(pretty(decoded.payload));
+    setHeaderError(null);
+    setPayloadError(null);
+    setParseError(null);
+    setSecretState(DEFAULT_SECRET);
+    setPublicKeyState('');
+    setPrivateKey('');
+    setVerificationKeyModeState('pem');
+    setJwkTextState('');
+    setJwksUrlState('');
+    setClaimPolicy(DEFAULT_POLICY);
+    setVerification(verificationIdle);
+    setIsDirty(false);
   }, []);
-
-  // Re-encode when header/payload/keys change
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      encodeCurrentToken();
-    }, 100);
-    
-    return () => clearTimeout(timeoutId);
-  }, [header, payload, secret, privateKey, encodeCurrentToken]);
-
-  // Auto-verify when token or keys change
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      verifySignature();
-    }, 200);
-    
-    return () => clearTimeout(timeoutId);
-  }, [encodedToken, secret, publicKey, verifySignature]);
 
   return {
-    // State
     encodedToken,
     header,
     payload,
+    headerText,
+    payloadText,
+    headerError,
+    payloadError,
     secret,
     publicKey,
     privateKey,
+    verificationKeyMode,
+    jwkText,
+    jwksUrl,
+    claimPolicy,
     algorithm,
+    tokenAlgorithm,
     isSymmetric,
-    isValid,
-    verificationError,
+    verification,
     parseError,
-    
-    // Actions
-    setEncodedToken: handleTokenChange,
-    setHeader: updateHeader,
-    setPayload: updatePayload,
-    setSecret,
-    setPublicKey,
+    tokenParseError: decodedToken.error,
+    isDirty,
+    isSigning,
+    isVerifying,
+    findings,
+    policyValidation,
+    setEncodedToken,
+    setHeaderText: updateHeaderText,
+    setPayloadText: updatePayloadText,
+    setSecret: updateSecret,
+    setPublicKey: updatePublicKey,
     setPrivateKey,
+    setVerificationKeyMode: updateVerificationKeyMode,
+    setJwkText: updateJwkText,
+    setJwksUrl: updateJwksUrl,
+    setClaimPolicy: updateClaimPolicy,
     setAlgorithm: updateAlgorithm,
     applyTemplate,
     verifySignature,
-    reset
+    signDraft,
+    reset,
   };
 };
 

@@ -1,105 +1,78 @@
-import React, { useState, useEffect } from 'react';
 import Header from './components/layout/Header';
 import EncodedPanel from './components/editor/EncodedPanel';
 import DecodedPanel from './components/editor/DecodedPanel';
 import SignatureSection from './components/editor/SignatureSection';
+import SecurityInsights from './components/features/SecurityInsights';
+import EducationalContent from './components/features/EducationalContent';
+import ClaimPolicyValidator from './components/features/ClaimPolicyValidator';
 import useJwt from './hooks/useJwt';
 
 function App() {
-  const [isDark, setIsDark] = useState(true);
-  
-  const {
-    encodedToken,
-    header,
-    payload,
-    secret,
-    publicKey,
-    privateKey,
-    algorithm,
-    isValid,
-    verificationError,
-    parseError,
-    setEncodedToken,
-    setHeader,
-    setPayload,
-    setSecret,
-    setPublicKey,
-    setPrivateKey,
-    setAlgorithm,
-    applyTemplate,
-    reset,
-  } = useJwt();
-
-  // Handle theme toggle
-  useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [isDark]);
+  const jwt = useJwt();
 
   return (
-    <div className="min-h-screen bg-dark-900 text-white flex flex-col">
-      {/* Header */}
-      <Header
-        onApplyTemplate={applyTemplate}
-        onReset={reset}
-        isDark={isDark}
-        onToggleTheme={() => setIsDark(!isDark)}
-      />
-
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col max-w-7xl mx-auto w-full">
-        {/* Editor Panels */}
-        <div className="flex-1 flex flex-col lg:flex-row min-h-0">
-          {/* Left Panel - Encoded Token */}
-          <div className="flex-1 min-h-[300px] lg:min-h-0 border-b lg:border-b-0 lg:border-r border-dark-600 bg-dark-900">
-            <EncodedPanel
-              token={encodedToken}
-              onChange={setEncodedToken}
-              parseError={parseError}
-            />
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <Header onApplyTemplate={jwt.applyTemplate} onReset={jwt.reset} />
+      <main className="relative z-0 mx-auto flex w-full max-w-[1500px] flex-col gap-4 px-3 py-4 sm:px-5">
+        <section className="grid gap-4 py-4 lg:grid-cols-[1fr_auto] lg:items-end" aria-labelledby="page-title">
+          <div className="max-w-4xl">
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-cyan-400">Browser-based security utility</p>
+            <h1 id="page-title" className="mt-2 text-3xl font-black tracking-tight text-white sm:text-4xl">Decode, encode, verify, and analyze JSON Web Tokens</h1>
+            <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400 sm:text-base">Inspect JWT headers and claims, create signed test tokens, verify HMAC or asymmetric signatures, generate lab keys, and surface common implementation risks. Token processing happens locally in your browser.</p>
           </div>
-
-          {/* Right Panel - Decoded Token */}
-          <div className="flex-1 min-h-[400px] lg:min-h-0 bg-dark-900">
-            <DecodedPanel
-              header={header}
-              payload={payload}
-              onHeaderChange={setHeader}
-              onPayloadChange={setPayload}
-            />
+          <div className="flex flex-wrap gap-2 text-xs text-slate-400 lg:justify-end">
+            <span className="status-chip border-slate-700 bg-slate-900">No uploads</span>
+            <span className="status-chip border-slate-700 bg-slate-900">JWT encoder</span>
+            <span className="status-chip border-slate-700 bg-slate-900">Pentest focused</span>
           </div>
+        </section>
+        <div className="grid min-h-[630px] gap-4 xl:grid-cols-2">
+          <EncodedPanel token={jwt.encodedToken} onChange={jwt.setEncodedToken} parseError={jwt.parseError} isDirty={jwt.isDirty} />
+          <DecodedPanel
+            headerText={jwt.headerText}
+            payloadText={jwt.payloadText}
+            payload={jwt.payload}
+            headerError={jwt.headerError}
+            payloadError={jwt.payloadError}
+            onHeaderChange={jwt.setHeaderText}
+            onPayloadChange={jwt.setPayloadText}
+          />
         </div>
-
-        {/* Signature Section */}
         <SignatureSection
-          algorithm={algorithm}
-          secret={secret}
-          publicKey={publicKey}
-          privateKey={privateKey}
-          isValid={isValid}
-          verificationError={verificationError}
-          onAlgorithmChange={setAlgorithm}
-          onSecretChange={setSecret}
-          onPublicKeyChange={setPublicKey}
-          onPrivateKeyChange={setPrivateKey}
+          algorithm={jwt.algorithm}
+          tokenAlgorithm={jwt.tokenAlgorithm}
+          secret={jwt.secret}
+          publicKey={jwt.publicKey}
+          privateKey={jwt.privateKey}
+          verificationKeyMode={jwt.verificationKeyMode}
+          jwkText={jwt.jwkText}
+          jwksUrl={jwt.jwksUrl}
+          verification={jwt.verification}
+          isDirty={jwt.isDirty}
+          isSigning={jwt.isSigning}
+          isVerifying={jwt.isVerifying}
+          onAlgorithmChange={jwt.setAlgorithm}
+          onSecretChange={jwt.setSecret}
+          onPublicKeyChange={jwt.setPublicKey}
+          onPrivateKeyChange={jwt.setPrivateKey}
+          onVerificationKeyModeChange={jwt.setVerificationKeyMode}
+          onJwkTextChange={jwt.setJwkText}
+          onJwksUrlChange={jwt.setJwksUrl}
+          onVerify={jwt.verifySignature}
+          onSign={jwt.signDraft}
         />
+        <ClaimPolicyValidator
+          policy={jwt.claimPolicy}
+          validation={jwt.policyValidation}
+          onChange={jwt.setClaimPolicy}
+          tokenError={jwt.tokenParseError}
+          isDirty={jwt.isDirty}
+        />
+        <SecurityInsights findings={jwt.findings} />
+        <EducationalContent />
       </main>
-
-      {/* Footer */}
-      <footer className="bg-dark-800 border-t border-dark-600 py-4 px-4">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p className="text-xs text-gray-500">
-            JWT Token Debugger & Generator — Built with React, Tailwind CSS, and jose
-          </p>
-          <div className="flex items-center gap-4 text-xs text-gray-500">
-            <span>🔐 100% Client-Side</span>
-            <span>•</span>
-            <span>No data is sent to any server</span>
-          </div>
-        </div>
+      <footer className="border-t border-slate-800 px-4 py-5 text-center text-xs leading-5 text-slate-600">
+        Built for defensive testing and authorized security research · JWTs and keys are processed locally · Cloudflare Web Analytics records page-view and performance telemetry
       </footer>
     </div>
   );

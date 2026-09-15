@@ -1,141 +1,74 @@
-import React, { useState } from 'react';
-import { Copy, Check, ClipboardPaste, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Check, ClipboardPaste, Copy, Trash2 } from 'lucide-react';
 import { getTokenParts } from '../../utils/jwtUtils';
 
-const EncodedPanel = ({ token, onChange, parseError }) => {
+const EncodedPanel = ({ token, onChange, parseError, isDirty }) => {
   const [copied, setCopied] = useState(false);
+  const [clipboardError, setClipboardError] = useState('');
   const parts = getTokenParts(token);
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(token);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy:', err);
+      setClipboardError('');
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setClipboardError('Clipboard access was blocked by the browser');
     }
   };
 
   const handlePaste = async () => {
     try {
-      const text = await navigator.clipboard.readText();
-      onChange(text.trim());
-    } catch (err) {
-      console.error('Failed to paste:', err);
+      onChange(await navigator.clipboard.readText());
+      setClipboardError('');
+    } catch {
+      setClipboardError('Clipboard access was blocked by the browser');
     }
   };
 
-  const handleClear = () => {
-    onChange('');
-  };
-
-  // Render color-coded token
-  const renderColoredToken = () => {
-    if (!token) return null;
-
-    return (
-      <div className="font-mono text-sm break-all leading-relaxed">
-        <span className="token-header">{parts.header}</span>
-        {parts.header && <span className="text-gray-500">.</span>}
-        <span className="token-payload">{parts.payload}</span>
-        {parts.payload && <span className="text-gray-500">.</span>}
-        <span className="token-signature">{parts.signature}</span>
-      </div>
-    );
-  };
-
   return (
-    <div className="flex flex-col h-full">
-      {/* Panel Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-dark-600 bg-dark-800">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-white">Encoded Token</h2>
-          <span className="text-xs text-gray-500">
-            {token ? `${token.length} characters` : 'Paste your JWT'}
-          </span>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={handlePaste}
-            className="p-1.5 text-gray-400 hover:text-white hover:bg-dark-600 rounded transition-colors"
-            title="Paste from clipboard"
-          >
-            <ClipboardPaste className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleCopy}
-            disabled={!token}
-            className="p-1.5 text-gray-400 hover:text-white hover:bg-dark-600 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title="Copy to clipboard"
-          >
-            {copied ? (
-              <Check className="w-4 h-4 text-green-500" />
-            ) : (
-              <Copy className="w-4 h-4" />
-            )}
-          </button>
-          <button
-            onClick={handleClear}
-            disabled={!token}
-            className="p-1.5 text-gray-400 hover:text-red-400 hover:bg-dark-600 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title="Clear token"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Color Legend */}
-      <div className="flex items-center gap-4 px-4 py-2 bg-dark-800/50 border-b border-dark-600 text-xs">
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-jwt-pink"></span>
-          <span className="text-gray-400">Header</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-jwt-purple"></span>
-          <span className="text-gray-400">Payload</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-jwt-cyan"></span>
-          <span className="text-gray-400">Signature</span>
-        </div>
-      </div>
-
-      {/* Token Display / Input */}
-      <div className="flex-1 relative">
-        {/* Color-coded preview overlay */}
-        <div className="absolute inset-0 p-4 pointer-events-none overflow-auto">
-          {renderColoredToken()}
-        </div>
-        
-        {/* Actual textarea (invisible but interactive) */}
-        <textarea
-          value={token}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="Paste your JWT token here..."
-          className="w-full h-full p-4 bg-transparent text-transparent caret-white font-mono text-sm resize-none focus:outline-none focus:ring-2 focus:ring-jwt-pink/50"
-          spellCheck="false"
-        />
-      </div>
-
-      {/* Error Display */}
-      {parseError && (
-        <div className="px-4 py-2 bg-red-500/10 border-t border-red-500/30">
-          <p className="text-xs text-red-400">⚠️ {parseError}</p>
-        </div>
-      )}
-
-      {/* Token Info Footer */}
-      {token && !parseError && (
-        <div className="px-4 py-2 bg-dark-800/50 border-t border-dark-600">
-          <div className="flex items-center justify-between text-xs text-gray-500">
-            <span>Header: {parts.header.length} chars</span>
-            <span>Payload: {parts.payload.length} chars</span>
-            <span>Signature: {parts.signature.length} chars</span>
+    <section className="panel flex h-full flex-col" aria-labelledby="encoded-title">
+      <div className="panel-heading">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 id="encoded-title" className="text-sm font-semibold text-white">Encoded token</h2>
+            {isDirty && <span className="status-chip border-amber-500/30 bg-amber-500/10 text-amber-300">Draft changed</span>}
           </div>
+          <p className="mt-1 text-xs text-slate-500">Paste a compact JWT or an Authorization: Bearer value</p>
         </div>
-      )}
-    </div>
+        <div className="flex gap-1">
+          <button type="button" onClick={handlePaste} className="icon-button" aria-label="Paste token" title="Paste token">
+            <ClipboardPaste className="h-4 w-4" />
+          </button>
+          <button type="button" onClick={handleCopy} disabled={!token} className="icon-button" aria-label="Copy token" title="Copy token">
+            {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+          </button>
+          <button type="button" onClick={() => onChange('')} disabled={!token} className="icon-button hover:text-red-300" aria-label="Clear token" title="Clear token">
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <textarea
+        value={token}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="eyJhbGciOi..."
+        className="min-h-[250px] flex-1 resize-none bg-slate-950/40 p-5 font-mono text-sm leading-7 text-slate-200 outline-none focus:ring-2 focus:ring-inset focus:ring-pink-500/40"
+        spellCheck="false"
+        aria-invalid={Boolean(parseError)}
+      />
+
+      <div className="border-t border-slate-800 bg-slate-950/40 px-4 py-3">
+        <div className="mb-2 flex flex-wrap gap-4 text-xs">
+          <span className="text-pink-400">Header · {parts.header.length}</span>
+          <span className="text-fuchsia-400">Payload · {parts.payload.length}</span>
+          <span className="text-cyan-300">Signature · {parts.signature.length}</span>
+        </div>
+        {(parseError || clipboardError) && <p className="text-xs text-red-300">{parseError || clipboardError}</p>}
+        {!parseError && token && <p className="text-xs text-slate-500">Decoded locally. No trust decision has been made yet.</p>}
+      </div>
+    </section>
   );
 };
 

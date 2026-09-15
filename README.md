@@ -1,158 +1,185 @@
-# JWT Token Debugger & Generator
+# JWT Workbench
 
-A modern, client-side JWT (JSON Web Token) debugger and generator built with React, similar to jwt.io but with enhanced features and improved security focus.
+A security-focused JWT encoder, decoder, signature verifier, and claim-policy workbench that runs in the browser.
 
-![JWT Debugger](https://img.shields.io/badge/JWT-Debugger-fb015b?style=for-the-badge&logo=json-web-tokens)
-![React](https://img.shields.io/badge/React-18-61dafb?style=for-the-badge&logo=react)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38b2ac?style=for-the-badge&logo=tailwind-css)
+[Open the live tool](https://ilias1988.github.io/jwt-debugger/) · [Report an issue](https://github.com/Ilias1988/jwt-debugger/issues) · [Personal website](https://ilias1988.me/)
 
-[![Live Demo](https://img.shields.io/badge/🚀_Live_Demo-Click_Here-00f2e6?style=for-the-badge)](https://ilias1988.github.io/jwt-debugger)
+![JWT Workbench interface](screenshot.png)
 
-## 🌐 Live Demo
+## What it does
 
-**Try it now!** No installation required:
+JWT Workbench helps developers, security testers, and students inspect JSON Web Tokens without hiding the important trust boundaries. It can decode an imported token, edit its JSON as a separate draft, create signed lab tokens, verify an existing signature, validate application claims, and highlight common JWT/JOSE risks.
 
-👉 **[https://ilias1988.github.io/jwt-debugger](https://ilias1988.github.io/jwt-debugger)**
+Token processing happens locally in the browser. There is no application backend that receives the editor contents.
 
-Simply click the link above to use the JWT Debugger directly in your browser!
+## Core workflow
 
----
+| Action | What changes | What it proves |
+| --- | --- | --- |
+| Paste or type a JWT | Decodes the compact token | Nothing about trust; decoding is not verification |
+| Edit header or payload | Creates a visible unsaved draft | The imported token remains unchanged |
+| Verify signature | Checks the existing encoded token and selected verification material | Cryptographic integrity for the explicitly allowed algorithm |
+| Encode & sign draft | Replaces the encoded token with the newly signed draft | The draft was signed with the supplied key |
+| Validate claim policy | Evaluates the encoded payload against configured rules | Whether the token satisfies the selected application policy |
 
-## 📸 Screenshot
+Signature integrity and claim-policy validation are intentionally separate. A correctly signed token may still be expired, issued by the wrong authority, or intended for another audience.
 
-![JWT Debugger Screenshot](screenshot.png)
+## Phase 2 features
 
-## 🔐 Security First
+### Encode, sign, and verify
 
-**100% Client-Side** — All JWT encoding, decoding, and verification happens entirely in your browser. No data is ever sent to any server.
+- Strict three-part compact-JWT parsing and base64url/JSON validation
+- Raw JWT and `Authorization: Bearer …` input
+- HMAC signing and verification: HS256, HS384, HS512
+- RSA signing and verification: RS256/384/512 and PS256/384/512
+- ECDSA signing and verification: ES256, ES384, ES512
+- Deliberate `alg: none` generation for authorized lab testing
+- Exact-algorithm allowlisting during verification
+- Browser-generated RSA and EC lab key pairs
 
-## ✨ Features
+### PEM, JWK, and JWKS
 
-### Core Features
-- **Split-Screen Editor** — View encoded token on the left, decoded payload on the right
-- **Live Editing** — Real-time synchronization between encoded and decoded views
-- **Algorithm Support** — HS256, HS384, HS512 (symmetric) and RS256, RS384, RS512, ES256, ES384, ES512, PS256, PS384, PS512 (asymmetric)
-- **Signature Verification** — Instant validation with visual feedback
+- PEM public-key verification
+- Local public JWK or JWKS document verification
+- Standards-based key selection using `alg`, `kid`, `use`, and `key_ops`
+- Opt-in remote JWKS verification with HTTPS enforcement
+- HTTP allowed only for localhost lab endpoints
+- Remote fetch occurs only after an explicit **Verify signature** action
+- Private and symmetric JWK material is rejected from the public-key verification path
 
-### Smart Features
-- **Human-Readable Dates** — Automatic conversion of `exp`, `iat`, `nbf`, `auth_time` timestamps with expiration status
-- **Payload Templates** — Quick-fill presets for Auth0, Firebase, AWS Cognito, Google OAuth, Microsoft Azure AD, and more
-- **Secret Strength Meter** — Visual indicator for HS256 secret key strength with security recommendations
-- **Key Pair Generation** — Generate RSA/ECDSA key pairs directly in the browser
+The workbench never follows an untrusted token's `jku` automatically. A remote JWKS endpoint must be selected and trusted by the user.
 
-### UI/UX
-- **Dark Theme** — Eye-friendly dark mode design
-- **Color-Coded Tokens** — Header (pink), Payload (purple), Signature (cyan)
-- **Responsive Design** — Works on desktop and mobile devices
-- **Copy/Paste Buttons** — Quick clipboard operations
+### Claim policy validator
 
-## 🚀 Getting Started
+- Exact expected issuer (`iss`)
+- Expected audience (`aud`), including array-valued audiences
+- Optional exact subject (`sub`)
+- Configurable required claims
+- Expiration (`exp`), not-before (`nbf`), and issued-at (`iat`) checks
+- Configurable clock tolerance
+- Optional maximum token age
+- Independent pass/fail/skipped results for each rule
 
-### Prerequisites
-- Node.js 18+ 
-- npm or yarn
+### Security analysis
 
-### Installation
+The static analyzer surfaces quick review points for:
+
+- unsigned tokens and algorithm confusion indicators
+- short HMAC secrets
+- suspicious `kid` values
+- remote `jku` and `x5u` headers
+- embedded JWK material
+- missing expiry, issuer, or audience
+- expired or not-yet-valid timestamps
+- sensitive claims in the readable payload
+
+These findings are triage hints, not proof of exploitability.
+
+## Privacy and network behavior
+
+JWT parsing, JSON editing, signing, key generation, local-key verification, and claim validation run in the browser. Tokens, HMAC secrets, and private keys are not submitted to an application server.
+
+Two explicit network integrations exist:
+
+1. Cloudflare Web Analytics records aggregate page-view and performance telemetry. The application does not attach token or editor content to analytics requests.
+2. Remote JWKS mode requests the configured public key set only after **Verify signature** is clicked. The JWT is not included, but the JWKS host receives ordinary browser request metadata such as the visitor's IP address and Origin. The endpoint must permit CORS.
+
+Browser extensions, clipboard managers, screenshots, and the host browser remain outside this application's trust boundary. Prefer sanitized lab values instead of production credentials.
+
+## Run locally
+
+Requirements: Node.js 20.19+ and npm.
 
 ```bash
-# Clone or navigate to the project directory
+git clone https://github.com/Ilias1988/jwt-debugger.git
 cd jwt-debugger
-
-# Install dependencies
-npm install
-
-# Start development server
+npm ci
 npm run dev
 ```
 
-The app will be available at `http://localhost:3000`
+Vite opens the development server at `http://localhost:3000/jwt-debugger/`.
 
-### Build for Production
+## Quality checks
 
 ```bash
-npm run build
-npm run preview
+npm run check
 ```
 
-## 📁 Project Structure
+The quality gate runs the Node test suite and a production Vite build. Current automated coverage includes JWT parsing, HMAC and asymmetric signing, local JWKS key selection, JWKS URL safety, claim policies, SEO metadata, structured data, analytics markup, and the Google Search Console verification file.
 
-```
-jwt-debugger/
-├── public/
-│   └── jwt-icon.svg          # App icon
-├── src/
-│   ├── components/
-│   │   ├── editor/
-│   │   │   ├── EncodedPanel.jsx    # Left panel - encoded token
-│   │   │   ├── DecodedPanel.jsx    # Right panel - header/payload
-│   │   │   └── SignatureSection.jsx # Bottom - algorithm & keys
-│   │   ├── features/
-│   │   │   ├── DateDisplay.jsx     # Human-readable dates
-│   │   │   ├── TemplateSelector.jsx # Payload templates dropdown
-│   │   │   └── SecretStrengthMeter.jsx # Secret strength indicator
-│   │   └── layout/
-│   │       └── Header.jsx          # App header
-│   ├── hooks/
-│   │   ├── useJwt.js              # Main JWT state management
-│   │   └── useSecretStrength.js   # Password strength calculation
-│   ├── utils/
-│   │   ├── jwtUtils.js            # JWT encode/decode/verify functions
-│   │   ├── dateUtils.js           # Timestamp formatting
-│   │   └── templates.js           # Payload templates
-│   ├── App.jsx                    # Main app component
-│   ├── main.jsx                   # Entry point
-│   └── index.css                  # Global styles
-├── package.json
-├── vite.config.js
-├── tailwind.config.js
-└── postcss.config.js
+To check dependencies separately:
+
+```bash
+npm audit
 ```
 
-## 🛠️ Tech Stack
+## Deploy to GitHub Pages
 
-- **React 18** — UI framework
-- **Vite** — Build tool
-- **Tailwind CSS** — Styling
-- **jose** — JWT encoding/decoding/verification
-- **Lucide React** — Icons
+```bash
+npm run deploy
+```
 
-## 📋 Supported JWT Templates
+The project uses Vite's `/jwt-debugger/` base path and publishes `dist/` through `gh-pages`.
 
-| Template | Description |
-|----------|-------------|
-| Standard JWT | Basic JWT with common claims |
-| Auth0 | Auth0 ID Token format |
-| Firebase | Firebase ID Token format |
-| AWS Cognito | AWS Cognito ID Token format |
-| Google OAuth | Google ID Token format |
-| Microsoft Azure AD | Azure AD Access Token format |
-| API Gateway | Generic API access token |
+## SEO and site integrations
 
-## 🎨 Color Scheme
+- canonical URL and search-friendly description
+- Open Graph and X/Twitter card metadata
+- `SoftwareApplication` and `FAQPage` JSON-LD
+- semantic single-`h1` page structure and educational content
+- `robots.txt` and XML sitemap
+- Google Search Console HTML verification file
+- Cloudflare Web Analytics
 
-- **Header** — Pink (#fb015b)
-- **Payload** — Purple (#d63aff)
-- **Signature** — Cyan (#00f2e6)
+## Project structure
 
-## 📝 Usage Tips
+```text
+src/
+├── components/
+│   ├── editor/               # Encoded, decoded, and signature workspaces
+│   ├── features/             # Policy, analysis, education, dates, templates
+│   └── layout/               # Navigation and profile links
+├── hooks/
+│   ├── useJwt.js             # Explicit application state transitions
+│   └── useSecretStrength.js  # Algorithm-aware HMAC guidance
+└── utils/
+    ├── jwtUtils.js           # Parse, sign, verify, JWK/JWKS, key generation
+    ├── jwtAnalysis.js        # Static JWT/JOSE risk checks
+    ├── jwtPolicy.js          # Configurable claim-policy validation
+    ├── dateUtils.js
+    └── templates.js
+test/
+├── jwtUtils.test.js
+├── jwtPolicy.test.js
+└── seo.test.js
+```
 
-1. **Paste a JWT** — Paste any JWT token in the left panel to decode it
-2. **Edit Payload** — Modify the JSON in the right panel to re-encode
-3. **Verify Signature** — Enter your secret key to verify the signature
-4. **Use Templates** — Select a template to quickly populate common JWT formats
-5. **Check Expiration** — Look for the human-readable date badges on `exp`, `iat`, `nbf` fields
+## Design principles
 
-## 🔒 Security Notes
+- Decode never implies trust.
+- Imported tokens and edited drafts remain distinct.
+- Signing and verification require explicit user actions.
+- The token's `alg` is never accepted as an unrestricted algorithm choice.
+- Key provenance and application policy matter as much as signature validity.
+- Security warnings explain uncertainty instead of presenting scanner output as fact.
 
-- This tool is 100% client-side — your tokens never leave your browser
-- Never share production secrets or private keys
-- Use strong secrets (32+ characters) for HS256 tokens
-- Generated key pairs are for testing only — use proper PKI for production
+## Roadmap
 
-## 📄 License
+Possible next steps include OIDC discovery, certificate-chain inspection, richer token-diff views, import/exportable policy presets, and additional authorized-testing helpers. Production-grade trust decisions should always remain server-side.
 
-MIT License — feel free to use and modify for your projects.
+## Responsible use
 
-## 🤝 Contributing
+Use this project only with tokens and systems you own or are explicitly authorized to test. Never publish real signing keys, and never treat a successful decode as authentication.
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+## Author
+
+Built by **Ilias Georgopoulos (Ilias1988)**.
+
+- Website: [ilias1988.me](https://ilias1988.me/)
+- GitHub: [@Ilias1988](https://github.com/Ilias1988)
+- LinkedIn: [Ilias Georgopoulos](https://www.linkedin.com/in/ilias-georgopoulos-b491a3371/)
+- X: [@EliotGeo](https://x.com/EliotGeo)
+
+## License
+
+No license file is currently included. Add an explicit license before distributing or reusing the source outside the repository's existing terms.

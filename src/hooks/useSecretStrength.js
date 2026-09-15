@@ -1,136 +1,32 @@
 import { useMemo } from 'react';
+import { ALGORITHMS } from '../utils/jwtUtils';
 
-/**
- * Hook to calculate password/secret strength
- * @param {string} secret - The secret string to evaluate
- * @returns {object} { score, level, feedback, color, percentage }
- */
-export const useSecretStrength = (secret) => {
-  return useMemo(() => {
-    if (!secret || secret.length === 0) {
-      return {
-        score: 0,
-        level: 'none',
-        feedback: 'Enter a secret key',
-        color: 'gray',
-        percentage: 0,
-        details: []
-      };
-    }
+export const useSecretStrength = (secret, algorithm = 'HS256') => useMemo(() => {
+  const requiredBytes = ALGORITHMS[algorithm]?.minimumKeyBytes || 32;
+  const byteLength = new TextEncoder().encode(secret || '').length;
+  if (!secret) return { level: 'none', feedback: 'Enter the expected secret', percentage: 0, details: [] };
 
-    let score = 0;
-    const details = [];
+  const uniqueRatio = new Set(secret).size / Math.max(1, secret.length);
+  const knownPlaceholder = /(password|secret|qwerty|123456|your[-_])/i.test(secret);
+  const lengthRatio = Math.min(1, byteLength / requiredBytes);
+  const percentage = Math.round(Math.max(0, Math.min(1, lengthRatio * 0.8 + uniqueRatio * 0.2 - (knownPlaceholder ? 0.35 : 0))) * 100);
+  const level = percentage < 45 ? 'weak' : percentage < 80 ? 'medium' : 'strong';
+  const feedback = byteLength < requiredBytes
+    ? `${byteLength}/${requiredBytes} bytes — too short for ${algorithm}`
+    : knownPlaceholder
+      ? 'Length is adequate, but the value looks predictable'
+      : 'Adequate length; use a CSPRNG-generated value in production';
 
-    // Length checks
-    if (secret.length >= 8) {
-      score += 1;
-      details.push({ check: 'At least 8 characters', passed: true });
-    } else {
-      details.push({ check: 'At least 8 characters', passed: false });
-    }
-
-    if (secret.length >= 16) {
-      score += 1;
-      details.push({ check: 'At least 16 characters', passed: true });
-    } else {
-      details.push({ check: 'At least 16 characters', passed: false });
-    }
-
-    if (secret.length >= 32) {
-      score += 1;
-      details.push({ check: 'At least 32 characters (recommended)', passed: true });
-    } else {
-      details.push({ check: 'At least 32 characters (recommended)', passed: false });
-    }
-
-    // Character variety checks
-    if (/[a-z]/.test(secret)) {
-      score += 0.5;
-      details.push({ check: 'Contains lowercase letters', passed: true });
-    } else {
-      details.push({ check: 'Contains lowercase letters', passed: false });
-    }
-
-    if (/[A-Z]/.test(secret)) {
-      score += 0.5;
-      details.push({ check: 'Contains uppercase letters', passed: true });
-    } else {
-      details.push({ check: 'Contains uppercase letters', passed: false });
-    }
-
-    if (/[0-9]/.test(secret)) {
-      score += 0.5;
-      details.push({ check: 'Contains numbers', passed: true });
-    } else {
-      details.push({ check: 'Contains numbers', passed: false });
-    }
-
-    if (/[^A-Za-z0-9]/.test(secret)) {
-      score += 0.5;
-      details.push({ check: 'Contains special characters', passed: true });
-    } else {
-      details.push({ check: 'Contains special characters', passed: false });
-    }
-
-    // Bonus for high entropy
-    const uniqueChars = new Set(secret).size;
-    if (uniqueChars >= 10) {
-      score += 0.5;
-    }
-    if (uniqueChars >= 20) {
-      score += 0.5;
-    }
-
-    // Penalty for common patterns
-    const commonPatterns = [
-      'password', 'secret', '123456', 'qwerty', 'admin',
-      'your-256-bit-secret', 'your-secret-key'
-    ];
-    
-    const lowerSecret = secret.toLowerCase();
-    for (const pattern of commonPatterns) {
-      if (lowerSecret.includes(pattern)) {
-        score -= 2;
-        details.push({ check: `Avoid common patterns like "${pattern}"`, passed: false, warning: true });
-        break;
-      }
-    }
-
-    // Normalize score
-    const normalizedScore = Math.max(0, Math.min(6, score));
-    const percentage = Math.round((normalizedScore / 6) * 100);
-
-    // Determine level and feedback
-    let level, feedback, color;
-
-    if (normalizedScore < 2) {
-      level = 'weak';
-      feedback = 'Weak - Use a longer, more complex secret';
-      color = 'red';
-    } else if (normalizedScore < 4) {
-      level = 'medium';
-      feedback = 'Medium - Consider adding more complexity';
-      color = 'yellow';
-    } else {
-      level = 'strong';
-      feedback = 'Strong - Good secret strength';
-      color = 'green';
-    }
-
-    // Check for minimum recommended length for JWT
-    if (secret.length < 32) {
-      feedback += ' (32+ chars recommended for HS256)';
-    }
-
-    return {
-      score: normalizedScore,
-      level,
-      feedback,
-      color,
-      percentage,
-      details
-    };
-  }, [secret]);
-};
+  return {
+    level,
+    feedback,
+    percentage,
+    details: [
+      { check: `At least ${requiredBytes} bytes for ${algorithm}`, passed: byteLength >= requiredBytes },
+      { check: 'Does not resemble a common placeholder', passed: !knownPlaceholder, warning: knownPlaceholder },
+      { check: 'Uses varied characters', passed: uniqueRatio >= 0.45 },
+    ],
+  };
+}, [secret, algorithm]);
 
 export default useSecretStrength;
